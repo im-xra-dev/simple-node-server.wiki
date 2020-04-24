@@ -88,19 +88,20 @@ exports.eval = async function (post) {
            //we will add the return values back in here in the next step
         });
     });
+}
 ```
 We should first check if there was an error parsing the data. If there was, we should stop and return an error message to the client as follows
 ```JavaScript
-            if(err){
-                console.err(err);
-                return resolve({responseCode: 500, response: "Internal Server Error"})
-            }
+if(err){
+    console.err(err);
+    return resolve({responseCode: 500, response: "Internal Server Error"})
+}
 ```
 We should also add in code to build the page data at the end, so that we know we are returning something to the client. We do this with the following code, which currently will return the unedited page data as html.
 ```JavaScript
-            let xml = builder.buildObject(pageData);
-            xml = "<!DOCTYPE html>\n" + xml;
-            return resolve({responseCode: 200, response: xml});
+let xml = builder.buildObject(pageData);
+xml = "<!DOCTYPE html>\n" + xml;
+return resolve({responseCode: 200, response: xml});
 ```
 
 ## The header Loader
@@ -130,14 +131,256 @@ exports.loadHeader = async function(pageJson){
 
 in the get_header functions promise, we will need to read a file that will contain our page header, and parse it as we did with the main page. This uses much of the same code and can be done like so:
 ```JavaScript
-    let xml_str = fs.readFileSync('./html_templates/header.xml');
-    parser.parseString(xml_str, function (err, jsonDat) {
-        if(err){
-            console.err(err);
-            return reject(err);
-        }
-        return resolve(jsonDat);
-    });
+let xml_str = fs.readFileSync('./html_templates/header.xml');
+parser.parseString(xml_str, function (err, jsonDat) {
+    if(err){
+        console.err(err);
+        return reject(err);
+    }
+    return resolve(jsonDat);
+});
 ```
 
 We must also create an xml file to read the header from. Create one in our templates folder, and name it header.xml. Inside this file, create a content tag and design a header inside it. I chose to have it like this:
+```XML
+<content>
+    <div class="left"></div>
+    <div class="center logo"></div>
+    <div class="right"></div>
+</content>
+```
+
+Now that everything is ready, we can finally get to the loadHeader function, which is where inserting the header takes place.
+
+First, make a call to the get_header() function so that we can load the data.
+In the callback, define a new function which will recieved the parsed header as input.
+```JavaScript
+get_header()
+    .then(function (header) {
+
+    });
+```
+
+Now we need to extract the div elements from the page body. This is done with 
+```JavaScript
+let data = pageJson.html.body[0].div;
+```
+which returns an array of div elements for us.
+
+Next, iterate over each of these elements and check if that nodes id is equal to "header". This can be done as follows:
+
+```JavaScript
+for(let i = 0; i < data.length; i++){
+    let node = data[i];
+    if(node['$'].id === "header"){
+
+    }
+}
+```
+> attributes are stored in the '$' element, content is stored in the '_' element, and children are stored as an array under the childs name (eg `div: [/*stuff here*/]`)
+
+Inside this if statement, we want to get the header content, iterate over all the elements, and add them to our current div node as follows:
+```JavaScript
+let header_content = header.content;
+let elements = Object.keys(header_content);
+for(let i = 0; i < elements.length; i++){
+    let key = elements[i];
+    node[key] = header_content[key];
+}
+```
+and finally save it to the data variable and break
+```JavaScript
+data[i] = node;
+break;
+```
+
+Now, at the end of the for loop, save the data to the main page and resolve it back to the client.
+```JavaScript
+pageJson.html.body[0].div = data;
+resolve(pageJson);
+```
+You are now done with this file, and are ready to call it from your index page
+> note, you can add a catch call to alert you if the header file is invalid xml, although this should not be a problem outside of development.
+
+## Final call
+Back in your index.js file, just after checking for an error, add the following line to call the functions we just created:
+```JavaScript
+pageData = await header_loader.loadHeader(pageData);
+```
+
+And now you are done! You will need to add a css file to your index page (just drop it in ./pages/, an example is shown below) to see anything, but it should be dynamically loading your header into the page!
+
+# Full Code
+## /pages/index.js
+```JavaScript
+exports.dynamic = true;
+
+/**
+ @URL: /
+ @param:  N/A
+
+ @response_code 200
+
+ @return    Home Page to be shown to the client.
+ */
+
+const fs = require("fs");
+const template_file = "index.html";
+
+//Page and XML data
+const header_loader = require("../page_utils/load_page_header.js");
+const xml2js = require('xml2js');
+const parser = new xml2js.Parser();
+const builder = new xml2js.Builder({headless:true, renderOpts:{pretty: true, allowEmpty: true} });
+
+exports.eval = async function (post) {
+    return new Promise((resolve, reject) => {
+        //load and parse the page
+        let page = fs.readFileSync('./html_templates/' + template_file);
+        parser.parseString(page, async function (err, pageData) {
+            //handle errors
+            if(err){
+                console.err(err);
+                return resolve({responseCode: 500, response: "Internal Server Error"})
+            }
+            //load in the header
+            pageData = await header_loader.loadHeader(pageData);
+
+            //build the html document, and resolve to client
+            let xml = builder.buildObject(pageData);
+            xml = "<!DOCTYPE html>\n" + xml;
+            return resolve({responseCode: 200, response: xml});
+        });
+    });
+}
+```
+
+## /pages/css/main.css
+```CSS
+html body{
+    width: calc(100% - 10px);
+    height: 100%;
+    background: purple;
+}
+
+
+.table{
+    display: table;
+}
+
+.left{
+    display: inline-flex;
+    width: 33%;
+    height: 100%;
+    background: red;
+}
+
+.center{
+    display: inline-flex;
+    width: 34%;
+    height: 100%;
+    background: green;
+}
+
+.right{
+    display: inline-flex;
+    width: 33%;
+    height: 100%;
+    background: blue;
+}
+
+.logo{
+    background: url("/src/img/logo.png");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+}
+```
+
+## /src/img/logo.png
+Create your own! Mine was 250px by 50px
+
+## /html_templates/index.html
+```HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Index</title>
+    <link rel="stylesheet" href="css/main.css"/>
+</head>
+<body>
+
+<div id="header" class="table"></div>
+
+</body>
+</html>
+```
+
+## /html_templates/header.xml
+```XML
+<content>
+    <div class="left"></div>
+    <div class="center logo"></div>
+    <div class="right"></div>
+</content>
+```
+
+## /page_utils/load_page_header.js
+```JavaScript
+const fs = require('fs');
+const xml2js = require('xml2js');
+const parser = new xml2js.Parser();
+
+get_header = async function() {
+    let xml_str = fs.readFileSync('./html_templates/header.xml');
+
+    return new Promise((resolve, reject) => {
+        parser.parseString(xml_str, function (err, jsonDat) {
+            if(err){
+                console.err(err);
+                return reject(err);
+            }
+            return resolve(jsonDat);
+        });
+    });
+}
+
+exports.loadHeader = async function(pageJson){
+    return new Promise((resolve, reject) => {
+        get_header()
+            .then(function (header) {
+                //get all div elements from the page body
+                let data = pageJson.html.body[0].div;
+
+                //iterate over each div element, and find one with the id "header"
+                for(let i = 0; i < data.length; i++){
+                    let node = data[i];
+                    if(node['$'].id === "header"){
+                        //This is where our header goes.
+                        //get the data in our content tag
+                        let header_content = header.content;
+                        //It will return an array of nodes. We want to loop over this and add them to the page
+                        let elements = Object.keys(header_content);
+                        for(let i = 0; i < elements.length; i++){
+                            //get current elm key
+                            let key = elements[i];
+                            //set the value of that key to the one in our header
+                            node[key] = header_content[key];
+                        }
+                        //save this node to the page data
+                        data[i] = node;
+                        break;//there is only one header
+                    }
+                }
+
+                //put the page data back in the page
+                pageJson.html.body[0].div = data;
+                //return it to client
+                resolve(pageJson);
+            }).catch(function (err) {
+                resolve(pageJson);
+            });
+    });
+}
+```
