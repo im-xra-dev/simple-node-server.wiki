@@ -36,8 +36,11 @@ exports.eval = async function (post) {
 You can also call your "index.html" whatever you want, but I suggest keeping it as index.html so you dont get confused. Also, it is important that you only define constants up here to prevent any security issues.
 
 Now, at the top of your eval function, add the following line
-`let page = fs.readFileSync('./html_templates/' + template_file);`
+```JavaScript
+let page = fs.readFileSync('./html_templates/' + template_file);
+````
 which will read the contents of your template file and place them into a variable named `page`. You can now update your response code to 200 and the response to be equal to page like so:
+
 `{responseCode: 200, response: page}`.
 
 If you try to run this now, however, it will throw an error as we havent actually created a template file yet. To do this create a directory in the app_server root directory named `html_templates` and in here create an index.html file.
