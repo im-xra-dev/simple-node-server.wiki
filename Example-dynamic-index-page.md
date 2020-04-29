@@ -214,6 +214,9 @@ pageData = await header_loader.loadHeader(pageData);
 And now you are done! You will need to add a css file to your index page (just drop it in ./pages/, an example is shown below) to see anything, but it should be dynamically loading your header into the page!
 
 # Full Code
+## /examples/page_utils
+Import the header file with `let header = require('/path/to/load_page_header.js');` and call `header.loadHeader(parsedPageXML)` to load a header dynamically.
+
 ## /pages/index.js
 ```JavaScript
 exports.dynamic = true;
